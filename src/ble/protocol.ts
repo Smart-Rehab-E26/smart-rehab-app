@@ -133,6 +133,50 @@ export function parseInfo(bytes: Uint8Array): BraceInfo | null {
   };
 }
 
+/** Inverse of `parseRecord` for data records, used to store samples in the wire format. */
+export function encodeRecord(record: DataRecord, target = new Uint8Array(RECORD_SIZE), offset = 0): Uint8Array {
+  const v = new DataView(target.buffer, target.byteOffset + offset, RECORD_SIZE);
+  const f = record.flags;
+  v.setUint32(0, record.seq, true);
+  v.setUint32(4, record.tMs, true);
+  v.setInt16(8, Math.round(record.potAngle * 100), true);
+  v.setInt16(10, Math.round(record.imuAngle * 100), true);
+  v.setInt16(12, Math.round(record.angularVelocity * 10), true);
+  v.setUint16(14, record.pressure1, true);
+  v.setUint16(16, record.pressure2, true);
+  v.setUint16(18, record.emgQuad, true);
+  v.setUint16(20, record.emgHam, true);
+  v.setInt16(22, Math.round(record.thighTilt * 100), true);
+  v.setInt16(24, Math.round(record.shankTilt * 100), true);
+  v.setUint8(
+    26,
+    (f.angleLimit ? 0x01 : 0) |
+      (f.pressure1Alert ? 0x02 : 0) |
+      (f.pressure2Alert ? 0x04 : 0) |
+      (f.imu1Ok ? 0x08 : 0) |
+      (f.imu2Ok ? 0x10 : 0) |
+      (f.potOk ? 0x20 : 0),
+  );
+  v.setUint8(27, 0);
+  return target;
+}
+
+/** Packs records back to back, 28 bytes each. */
+export function encodeRecords(records: DataRecord[]): Uint8Array {
+  const out = new Uint8Array(records.length * RECORD_SIZE);
+  records.forEach((r, i) => encodeRecord(r, out, i * RECORD_SIZE));
+  return out;
+}
+
+export function decodeRecords(bytes: Uint8Array): DataRecord[] {
+  const out: DataRecord[] = [];
+  for (let o = 0; o + RECORD_SIZE <= bytes.length; o += RECORD_SIZE) {
+    const r = parseRecord(bytes, o);
+    if (r?.type === 'data') out.push(r);
+  }
+  return out;
+}
+
 /** A record the app writes to the brace so it can turn `tMs` into real dates. */
 export function encodeTimeAnchor(realTimeMs: number): Uint8Array {
   const bytes = new Uint8Array(RECORD_SIZE);

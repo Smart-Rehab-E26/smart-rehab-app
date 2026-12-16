@@ -1,7 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { base64ToBytes, bytesToBase64, hexToBytes } from '@/ble/encoding';
-import { encodeTimeAnchor, parseInfo, parseLiveMessage, parseRecord, type DataRecord } from '@/ble/protocol';
+import {
+  decodeRecords,
+  encodeRecords,
+  encodeTimeAnchor,
+  parseInfo,
+  parseLiveMessage,
+  parseRecord,
+  type DataRecord,
+} from '@/ble/protocol';
 import { captureInfoHex, captureLiveHex } from '@/sensors/knee-brace-capture';
 
 describe('parseLiveMessage', () => {
@@ -51,6 +59,16 @@ describe('time anchor', () => {
   it('round-trips a real timestamp', () => {
     const now = 1797432000123;
     expect(parseRecord(encodeTimeAnchor(now))).toEqual({ type: 'anchor', seq: 0, tMs: 0, realTimeMs: now });
+  });
+});
+
+describe('encodeRecords', () => {
+  it('reproduces the exact bytes the brace sent', () => {
+    const packets = captureLiveHex.map(hexToBytes);
+    const records = packets.flatMap((p) => parseLiveMessage(p)) as DataRecord[];
+    const stored = encodeRecords(records);
+    expect(Array.from(stored.subarray(0, 28))).toEqual(Array.from(packets[0].subarray(2)));
+    expect(decodeRecords(stored)).toEqual(records);
   });
 });
 
