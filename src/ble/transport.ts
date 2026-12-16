@@ -4,7 +4,13 @@ import { BleManager, ConnectionPriority, State, type Subscription } from 'react-
 import { BRACE_SERVICE_UUID, BraceCharacteristic, PREFERRED_MTU } from './constants';
 import { base64ToBytes } from './encoding';
 import { parseInfo, parseLiveMessage } from './protocol';
-import type { BluetoothState, BraceTransport, ConnectHandlers, FoundDevice } from './transport-types';
+import {
+  NotABraceError,
+  type BluetoothState,
+  type BraceTransport,
+  type ConnectHandlers,
+  type FoundDevice,
+} from './transport-types';
 
 const SCAN_TIMEOUT_MS = 10_000;
 
@@ -87,48 +93,56 @@ async function connect(deviceId: string, { onRecords, onDisconnected }: ConnectH
   dropSubscriptions(deviceId);
 
   let device = await ble.connectToDevice(deviceId, { timeout: 10_000 });
-  if (Platform.OS === 'android') {
-    // A live message is 86 bytes, more than the default 20-byte payload. iOS negotiates this itself.
-    device = await ble.requestMTUForDevice(deviceId, PREFERRED_MTU).catch(() => device);
-    await ble.requestConnectionPriorityForDevice(deviceId, ConnectionPriority.High).catch(() => undefined);
-  }
-  await ble.discoverAllServicesAndCharacteristicsForDevice(deviceId);
+  try {
+    if (Platform.OS === 'android') {
+      // A live message is 86 bytes, more than the default 20-byte payload. iOS negotiates this itself.
+      device = await ble.requestMTUForDevice(deviceId, PREFERRED_MTU).catch(() => device);
+      await ble.requestConnectionPriorityForDevice(deviceId, ConnectionPriority.High).catch(() => undefined);
+    }
+    await ble.discoverAllServicesAndCharacteristicsForDevice(deviceId);
 
-  const characteristics = await ble.characteristicsForDevice(deviceId, BRACE_SERVICE_UUID);
-  const has = (uuid: string) => characteristics.some((c) => c.uuid.toLowerCase() === uuid);
-  if (!has(BraceCharacteristic.live)) {
+    const characteristics = await ble
+      .characteristicsForDevice(deviceId, BRACE_SERVICE_UUID)
+      .catch(() => [] as { uuid: string }[]);
+    const has = (uuid: string) => characteristics.some((c) => c.uuid.toLowerCase() === uuid);
+    if (!has(BraceCharacteristic.live)) {
+      throw new NotABraceError();
+    }
+
+    let info = null;
+    if (has(BraceCharacteristic.info)) {
+      const value = await ble
+        .readCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.info)
+        .catch(() => null);
+      if (value?.value) info = parseInfo(base64ToBytes(value.value));
+    }
+
+    const subs: Subscription[] = [];
+    subs.push(
+      ble.monitorCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.live, (error, c) => {
+        if (error || !c?.value) return;
+        try {
+          onRecords(parseLiveMessage(base64ToBytes(c.value)));
+        } catch (e) {
+          console.warn('Bad live packet', e);
+        }
+      }),
+    );
+    subs.push(
+      ble.onDeviceDisconnected(deviceId, () => {
+        dropSubscriptions(deviceId);
+        if (!manualDisconnects.delete(deviceId)) onDisconnected();
+      }),
+    );
+    subscriptions.set(deviceId, subs);
+
+    return { name: device.localName ?? device.name ?? 'Smart brace', info };
+  } catch (error) {
+    // Close the half-open link, otherwise Android refuses every reconnect with "already connected".
+    dropSubscriptions(deviceId);
     await ble.cancelDeviceConnection(deviceId).catch(() => undefined);
-    throw new Error('This device is not a Smart Rehab brace (no live data characteristic).');
+    throw error;
   }
-
-  let info = null;
-  if (has(BraceCharacteristic.info)) {
-    const value = await ble
-      .readCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.info)
-      .catch(() => null);
-    if (value?.value) info = parseInfo(base64ToBytes(value.value));
-  }
-
-  const subs: Subscription[] = [];
-  subs.push(
-    ble.monitorCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.live, (error, c) => {
-      if (error || !c?.value) return;
-      try {
-        onRecords(parseLiveMessage(base64ToBytes(c.value)));
-      } catch (e) {
-        console.warn('Bad live packet', e);
-      }
-    }),
-  );
-  subs.push(
-    ble.onDeviceDisconnected(deviceId, () => {
-      dropSubscriptions(deviceId);
-      if (!manualDisconnects.delete(deviceId)) onDisconnected();
-    }),
-  );
-  subscriptions.set(deviceId, subs);
-
-  return { name: device.localName ?? device.name ?? 'Smart brace', info };
 }
 
 async function disconnect(deviceId: string) {

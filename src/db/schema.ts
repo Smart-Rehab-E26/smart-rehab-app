@@ -64,10 +64,12 @@ export async function migrateDatabase(db: SQLiteDatabase) {
   let version = row?.user_version ?? 0;
   while (version < migrations.length) {
     const sql = migrations[version];
+    const next = version + 1;
+    // The version bump commits together with the schema change, so a crash cannot leave them out of step.
     await db.withTransactionAsync(async () => {
       await db.execAsync(sql);
+      await db.execAsync(`PRAGMA user_version = ${next}`);
     });
-    version++;
-    await db.execAsync(`PRAGMA user_version = ${version}`);
+    version = next;
   }
 }

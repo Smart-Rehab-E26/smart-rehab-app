@@ -8,7 +8,7 @@ import type { SensorSource } from '@/sensors/types';
 
 import type { BraceInfo, DataRecord } from './protocol';
 import { transport } from './transport';
-import type { FoundDevice } from './transport-types';
+import { NotABraceError, type FoundDevice } from './transport-types';
 
 export type BraceKind = 'ble' | 'simulated' | 'replay';
 export type BraceStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -57,6 +57,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
   const simulator = useRef<{ source: SensorSource; unsubscribe: () => void } | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wanted = useRef<SavedBrace | null>(null);
+  const generation = useRef(0);
 
   const emit = useCallback((records: DataRecord[]) => {
     if (records.length === 0) return;
@@ -83,6 +84,9 @@ export function BraceProvider({ children }: { children: ReactNode }) {
   const open = useCallback(
     async (target: SavedBrace): Promise<void> => {
       clearReconnect();
+      // Every open() gets a generation; callbacks from older attempts see a different one and stop.
+      const gen = ++generation.current;
+      const isCurrent = () => generation.current === gen;
       wanted.current = target;
       setBrace(target);
       setError(null);
@@ -98,23 +102,26 @@ export function BraceProvider({ children }: { children: ReactNode }) {
       }
 
       const retry = (attempt: number) => {
+        if (!isCurrent()) return;
         const delay = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
         setStatus('reconnecting');
+        clearReconnect();
         reconnectTimer.current = setTimeout(() => void attemptConnect(attempt + 1), delay);
       };
 
       const attemptConnect = async (attempt: number): Promise<void> => {
-        if (wanted.current?.id !== target.id) return;
+        if (!isCurrent()) return;
         setStatus(attempt === 0 ? 'connecting' : 'reconnecting');
         try {
           const result = await transport.connect(target.id, {
-            onRecords: (records) => emit(records.filter((r): r is DataRecord => r.type === 'data')),
-            onDisconnected: () => {
-              if (wanted.current?.id === target.id) retry(0);
+            onRecords: (records) => {
+              if (isCurrent()) emit(records.filter((r): r is DataRecord => r.type === 'data'));
             },
+            onDisconnected: () => retry(0),
           });
-          if (wanted.current?.id !== target.id) {
-            await transport.disconnect(target.id);
+          if (!isCurrent()) {
+            // A newer attempt for the same brace owns the link now; only close links nobody wants.
+            if (wanted.current?.id !== target.id) await transport.disconnect(target.id);
             return;
           }
           setInfo(result.info);
@@ -125,9 +132,10 @@ export function BraceProvider({ children }: { children: ReactNode }) {
               : null,
           );
         } catch (e) {
-          if (wanted.current?.id !== target.id) return;
+          if (!isCurrent()) return;
           setError(e instanceof Error ? e.message : 'Could not connect to the brace.');
-          retry(attempt);
+          if (e instanceof NotABraceError) setStatus('disconnected');
+          else retry(attempt);
         }
       };
 
@@ -156,6 +164,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
 
   useEffect(
     () => () => {
+      generation.current++;
       clearReconnect();
       stopSimulator();
       stopScanRef.current?.();
@@ -204,6 +213,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
 
   const disconnectCurrent = useCallback(async () => {
     clearReconnect();
+    generation.current++;
     const current = wanted.current;
     wanted.current = null;
     stopSimulator();

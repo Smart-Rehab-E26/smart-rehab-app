@@ -1,5 +1,13 @@
 import type { BraceInfo, BraceRecord } from './protocol';
 
+/** The device connected but does not offer the brace's live data. Retrying cannot help. */
+export class NotABraceError extends Error {
+  constructor() {
+    super('This device is not a Smart Rehab brace (no live data characteristic).');
+    this.name = 'NotABraceError';
+  }
+}
+
 export type FoundDevice = { id: string; name: string; rssi: number | null };
 
 export type BluetoothState = 'on' | 'off' | 'unauthorized' | 'unsupported';
