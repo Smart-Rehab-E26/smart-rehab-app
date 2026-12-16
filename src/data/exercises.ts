@@ -113,3 +113,7 @@ export const exercises: Exercise[] = [
 export function findExercise(id: string) {
   return exercises.find((e) => e.id === id);
 }
+
+export function describeTarget(exercise: Exercise) {
+  return exercise.goal === 'flexion' ? `bend to ${exercise.targetAngle}°` : 'keep the knee straight';
+}

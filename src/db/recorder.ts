@@ -5,7 +5,7 @@ import type { Exercise } from '@/data/exercises';
 import { evaluateAttempt, type AttemptResult } from '@/stats/gamification';
 import { SessionTracker, type SessionStats } from '@/stats/session-tracker';
 
-import { appendChunk, createSession, finishSession } from './repository';
+import { appendChunk, createSession, deleteSession, finishSession } from './repository';
 
 const FLUSH_INTERVAL_MS = 1000;
 
@@ -32,13 +32,16 @@ export class SessionRecorder {
   }
 
   async start() {
-    await createSession(this.db, {
+    const created = createSession(this.db, {
       id: this.id,
       userId: this.userId,
       exerciseId: this.exercise.id,
       startedAt: this.startedAt,
     });
+    // Chunks are only written after the session row exists.
+    this.writing = created;
     this.timer = setInterval(() => void this.flush(), FLUSH_INTERVAL_MS);
+    await created;
   }
 
   push(records: DataRecord[]) {
@@ -52,13 +55,15 @@ export class SessionRecorder {
     return this.tracker.current;
   }
 
+  /** Saves the result. An attempt without any brace data is discarded instead of counted as failed. */
   async finish(): Promise<{ stats: SessionStats; result: AttemptResult }> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     await this.flush();
     const stats = this.tracker.current;
     const result = evaluateAttempt(stats, this.exercise);
-    await finishSession(this.db, this.id, stats, result, Date.now());
+    if (stats.samples === 0) await deleteSession(this.db, this.id);
+    else await finishSession(this.db, this.id, stats, result, Date.now());
     return { stats, result };
   }
 
