@@ -210,11 +210,11 @@ function BraceWidget() {
       meta={active ? 'Live' : `Synced ${brace.lastSync}`}>
       <View style={styles.spread}>
         {active && reading ? (
-          <Metric value={`${reading.kneeAngle}°`} unit="knee angle" />
+          <Metric value={`${Math.round(reading.potAngle)}°`} unit="knee angle" />
         ) : (
           <Metric value={`${brace.battery}%`} unit="battery" />
         )}
-        {active && reading?.valgusWarning && (
+        {active && (reading?.flags.pressure1Alert || reading?.flags.pressure2Alert) && (
           <ThemedText type="smallBold" style={{ color: Brand.warning }}>
             ⚠ Knee caving in
           </ThemedText>

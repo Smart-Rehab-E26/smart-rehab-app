@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
 
 import { MockSensorSource } from '@/sensors/mock-sensor-source';
-import { SensorReading, SensorSource } from '@/sensors/types';
+import { DataRecord, SensorSource } from '@/sensors/types';
 
-// Swap this for the BLE source once the brace is ready.
 const source: SensorSource = new MockSensorSource();
 
-/** Latest reading from the brace while `active` is true. */
+/** Latest record from the brace while `active` is true. */
 export function useSensor(active: boolean) {
-  const [reading, setReading] = useState<SensorReading | null>(null);
+  const [record, setRecord] = useState<DataRecord | null>(null);
 
   useEffect(() => {
     if (!active) return;
-    const unsubscribe = source.subscribe(setReading);
+    const unsubscribe = source.subscribe((records) => setRecord(records[records.length - 1]));
     source.start();
     return () => {
       unsubscribe();
@@ -20,5 +19,5 @@ export function useSensor(active: boolean) {
     };
   }, [active]);
 
-  return reading;
+  return record;
 }
