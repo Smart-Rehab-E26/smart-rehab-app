@@ -5,6 +5,7 @@ export default function ProfileLayout() {
     <Stack>
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="edit" options={{ title: 'Rehab profile', headerBackTitle: 'Profile' }} />
+      <Stack.Screen name="brace" options={{ title: 'Smart brace', headerBackTitle: 'Profile' }} />
     </Stack>
   );
 }

@@ -1,7 +1,10 @@
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { useBrace, useLatestRecord } from '@/ble/brace-context';
+import { BraceStatusDot } from '@/components/brace-status';
+import { Button } from '@/components/button';
 import { BarChart, LineChart, ProgressBar, Rings } from '@/components/charts';
 import { GradientCard } from '@/components/gradient-card';
 import { Screen } from '@/components/screen';
@@ -9,7 +12,6 @@ import { ThemedText } from '@/components/themed-text';
 import { Metric, Widget, WidgetRow } from '@/components/widget';
 import { Brand, Spacing } from '@/constants/theme';
 import {
-  brace,
   formQuality,
   gait,
   muscleActivation,
@@ -21,7 +23,6 @@ import {
   valgus,
   weekdayLabels,
 } from '@/data/mock-data';
-import { useSensor } from '@/hooks/use-sensor';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function SummaryScreen() {
@@ -200,31 +201,28 @@ function MuscleRow({ label, value, color }: { label: string; value: number; colo
 }
 
 function BraceWidget() {
-  const [active, setActive] = useState(false);
-  const reading = useSensor(active);
+  const brace = useBrace();
+  const connected = brace.status === 'connected';
+  const reading = useLatestRecord(100);
   return (
     <Widget
       title="Smart Brace"
       icon={{ ios: 'dot.radiowaves.left.and.right', android: 'sensors', web: 'sensors' }}
       color={Brand.primary}
-      meta={active ? 'Live' : `Synced ${brace.lastSync}`}>
+      meta={brace.brace?.name ?? 'Not connected'}>
       <View style={styles.spread}>
-        {active && reading ? (
+        {connected && reading ? (
           <Metric value={`${Math.round(reading.potAngle)}°`} unit="knee angle" />
         ) : (
-          <Metric value={`${brace.battery}%`} unit="battery" />
+          <BraceStatusDot />
         )}
-        {active && (reading?.flags.pressure1Alert || reading?.flags.pressure2Alert) && (
+        {connected && (reading?.flags.pressure1Alert || reading?.flags.pressure2Alert) && (
           <ThemedText type="smallBold" style={{ color: Brand.warning }}>
             ⚠ Knee caving in
           </ThemedText>
         )}
       </View>
-      <Pressable
-        onPress={() => setActive(!active)}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        <Text style={styles.buttonText}>{active ? 'Stop session' : 'Start session'}</Text>
-      </Pressable>
+      {!connected && <Button title="Connect brace" onPress={() => router.push('/profile/brace')} />}
     </Widget>
   );
 }

@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { BraceCard } from '@/components/brace-status';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/charts';
 import { Screen } from '@/components/screen';
@@ -54,6 +55,8 @@ export default function ProfileScreen() {
       </ThemedView>
 
       <PatientCard />
+
+      <BraceCard />
 
       <DeleteDataButton />
 
