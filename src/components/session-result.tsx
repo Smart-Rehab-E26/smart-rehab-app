@@ -1,9 +1,9 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Medal } from '@/components/game-stats';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Brand, Spacing } from '@/constants/theme';
@@ -12,11 +12,9 @@ import { setPainScore } from '@/db/repository';
 import { useProgress } from '@/hooks/use-progress';
 import { useTheme } from '@/hooks/use-theme';
 import { newlyUnlocked } from '@/stats/gamification';
-import { formPercent } from '@/stats/session-tracker';
 
 import type { FinishedAttempt } from './live-session';
 
-/** Happy or sad face, points, streak and newly unlocked exercises after an attempt. */
 export function SessionResult({
   attempt,
   pointsBefore,
@@ -28,57 +26,57 @@ export function SessionResult({
   onRetry: () => void;
   onDone: () => void;
 }) {
+  const [details, setDetails] = useState(false);
   const { result, stats } = attempt;
-  const { streak } = useProgress();
-  const unlocked = newlyUnlocked(exercises, pointsBefore, pointsBefore + result.points);
+  const { streak, plan } = useProgress();
+  const unlocked = newlyUnlocked(exercises.filter((e) => !plan.includes(e)), pointsBefore, pointsBefore + result.points);
 
   return (
     <View style={styles.container}>
-      <ThemedView type="backgroundElement" style={styles.hero}>
-        <Animated.View entering={ZoomIn.springify()}>
-          <Text
-            style={styles.face}
-            accessibilityLabel={result.success ? 'Exercise completed' : 'Exercise not completed'}>
-            {result.success ? '😊' : '😢'}
-          </Text>
-        </Animated.View>
-        <ThemedText type="subtitle" style={styles.center}>
-          {result.success ? 'Great job!' : 'Not quite – try again'}
-        </ThemedText>
-        {result.success ? (
-          <ThemedText style={[styles.points, { color: Brand.success }]}>+{result.points} points</ThemedText>
-        ) : (
-          result.reasons.map((reason) => (
-            <ThemedText key={reason} type="smallBold" style={styles.reason}>
-              {reason}
-            </ThemedText>
-          ))
-        )}
-        <ThemedText style={styles.streak} accessibilityLabel={`${streak.days} day streak`}>
-          🔥 {streak.days} day streak
-        </ThemedText>
-      </ThemedView>
-
-      {unlocked.map((exercise) => (
-        <Animated.View key={exercise.id} entering={ZoomIn.delay(300).springify()}>
-          <ThemedView type="backgroundElement" style={[styles.card, styles.unlock]}>
-            <ThemedText type="smallBold">🔓 New exercise unlocked!</ThemedText>
-            <ThemedText style={styles.unlockName}>{exercise.name}</ThemedText>
-          </ThemedView>
-        </Animated.View>
-      ))}
-
-      <ThemedView type="backgroundElement" style={styles.card}>
-        <Row label="Reps" value={`${stats.reps}`} />
-        <Row label="Clean reps" value={`${formPercent(stats)}%`} />
-        <Row label="Best bend" value={`${Math.round(stats.maxFlexion)}°`} />
-        {stats.valgusEvents > 0 && <Row label="Knee caved in" value={`${stats.valgusEvents}×`} />}
-      </ThemedView>
-
-      <PainInput sessionId={attempt.sessionId} />
-
-      {!result.success && <Button title="Try again" onPress={onRetry} />}
-      <Button title="Done" variant={result.success ? 'primary' : 'secondary'} onPress={onDone} />
+      <View style={styles.hero}>
+        {result.success && <Medal earned size={60} />}
+        <View style={styles.message}>
+          <ThemedText style={styles.heading}>
+            {stats.samples === 0 ? 'No data recorded' : result.success ? 'Exercise complete' : 'Session saved'}
+          </ThemedText>
+          <ThemedText style={styles.note}>
+            {stats.samples === 0 ? 'Check your brace connection before starting.' :
+              result.success ? result.points ? `+${result.points} points${streak.days ? ' · ' + streak.days + '-day streak' : ''}` : 'Points already earned today'
+              : result.reasons[0] ?? 'Your session was recorded.'}
+          </ThemedText>
+          {unlocked.map((exercise) => (
+            <ThemedText key={exercise.id} style={styles.note}>Unlocked {exercise.name.toLowerCase()}</ThemedText>
+          ))}
+        </View>
+      </View>
+      {stats.samples > 0 && <>
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <View style={styles.metrics}>
+            <View style={styles.metric}>
+              <ThemedText style={styles.value}>{stats.reps}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">Total reps</ThemedText>
+            </View>
+            <View style={styles.metric}>
+              <ThemedText style={styles.value}>{Math.round(stats.maxFlexion)}°</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">Peak bend</ThemedText>
+            </View>
+          </View>
+          <Row label="Reps without alerts" value={`${stats.cleanReps} of ${stats.reps}`} />
+          <Row label="Alignment alerts" value={String(stats.valgusEvents)} />
+          <Row label="Angle alerts" value={String(stats.angleLimitEvents)} />
+          <Pressable onPress={() => setDetails(!details)} accessibilityRole="button"
+            accessibilityState={{ expanded: details }} style={styles.toggle}>
+            <ThemedText type="smallBold" themeColor="textSecondary">{details ? 'Hide muscle readings' : 'Show muscle readings'}</ThemedText>
+          </Pressable>
+          {details && <>
+            <Row label="Peak quad signal" value={String(stats.emgQuadPeak)} />
+            <Row label="Peak hamstring signal" value={String(stats.emgHamPeak)} />
+          </>}
+        </ThemedView>
+        <PainInput sessionId={attempt.sessionId} />
+      </>}
+      <Button title="Done" onPress={onDone} />
+      {!result.success && <Button title="Try again" variant="secondary" onPress={onRetry} />}
     </View>
   );
 }
@@ -136,45 +134,20 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: Spacing.three,
+    gap: 12,
   },
-  hero: {
-    alignItems: 'center',
-    borderRadius: 14,
-    gap: Spacing.two,
-    padding: Spacing.four,
-  },
-  face: {
-    fontSize: 96,
-    lineHeight: 112,
-  },
-  center: {
-    textAlign: 'center',
-  },
-  points: {
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  reason: {
-    color: Brand.danger,
-    textAlign: 'center',
-  },
-  streak: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
+  hero: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#102547', padding: 20, borderRadius: 22, gap: 14 },
+  heading: { color: '#FFFFFF', fontWeight: '700', fontSize: 23, lineHeight: 29 },
+  note: { color: '#BFF2DD', fontSize: 15, lineHeight: 22 },
+  message: { flex: 1, gap: 4 },
+  metrics: { flexDirection: 'row', marginBottom: 8 },
+  metric: { flex: 1, alignItems: 'center' },
+  value: { fontSize: 32, fontWeight: '700', lineHeight: 40 },
+  toggle: { justifyContent: 'center', minHeight: 44 },
   card: {
-    borderRadius: 14,
+    borderRadius: 20,
     gap: Spacing.two,
     padding: Spacing.three,
-  },
-  unlock: {
-    borderColor: Brand.warning,
-    borderWidth: 2,
-  },
-  unlockName: {
-    fontSize: 20,
-    fontWeight: '800',
   },
   spread: {
     flexDirection: 'row',
