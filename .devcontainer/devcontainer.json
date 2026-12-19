@@ -1,0 +1,12 @@
+{
+  "name": "smart-rehab-app",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "mounts": ["source=smart-rehab-node-modules,target=${containerWorkspaceFolder}/node_modules,type=volume"],
+  "postCreateCommand": "sudo chown node node_modules && npm ci",
+  "forwardPorts": [8081],
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "expo.vscode-expo-tools"]
+    }
+  }
+}

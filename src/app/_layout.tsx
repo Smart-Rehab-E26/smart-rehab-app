@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { UserContext } from '@/hooks/use-user';
 import { supabase } from '@/lib/supabase';
 
 SplashScreen.preventAutoHideAsync();
@@ -28,17 +29,19 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!isAuthInitialized}>
-          <Stack.Screen name="loading" />
-        </Stack.Protected>
-        <Stack.Protected guard={isAuthInitialized && session !== null}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-        <Stack.Protected guard={isAuthInitialized && session === null}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
-      </Stack>
+      <UserContext.Provider value={session?.user ?? null}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={!isAuthInitialized}>
+            <Stack.Screen name="loading" />
+          </Stack.Protected>
+          <Stack.Protected guard={isAuthInitialized && session !== null}>
+            <Stack.Screen name="(app)" />
+          </Stack.Protected>
+          <Stack.Protected guard={isAuthInitialized && session === null}>
+            <Stack.Screen name="(auth)" />
+          </Stack.Protected>
+        </Stack>
+      </UserContext.Provider>
     </ThemeProvider>
   );
 }
