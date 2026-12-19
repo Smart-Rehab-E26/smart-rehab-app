@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 
@@ -53,7 +53,7 @@ export function BarChart({
 }
 
 /** Smooth-ish line with a soft gradient fill underneath. */
-export function LineChart({
+export const LineChart = memo(function LineChart({
   data,
   color,
   height = 60,
@@ -107,7 +107,7 @@ export function LineChart({
       )}
     </View>
   );
-}
+});
 
 /** Concentric Apple-style activity rings. `progress` is 0–1 (can exceed 1). */
 export function Rings({

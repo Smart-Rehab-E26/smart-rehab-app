@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleManager, ConnectionPriority, State, type Subscription } from 'react-native-ble-plx';
 
@@ -19,6 +20,7 @@ let managerFailed = false;
 
 /** Created lazily: constructing it throws in Expo Go, where the native module is missing. */
 function getManager(): BleManager | null {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return null;
   if (manager || managerFailed) return manager;
   try {
     manager = new BleManager();

@@ -6,7 +6,9 @@ import { Platform } from 'react-native';
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-if (!url || !publishableKey) {
+const demo = __DEV__ && process.env.EXPO_PUBLIC_SMART_REHAB_DEMO === '1';
+
+if (!demo && (!url || !publishableKey)) {
   throw new Error('Missing Supabase environment variables. Check your .env file.');
 }
 
@@ -23,7 +25,7 @@ const webStorage = {
   },
 };
 
-export const supabase = createClient(url, publishableKey, {
+export const supabase = demo ? null : createClient(url!, publishableKey!, {
   auth: {
     storage: Platform.OS === 'web' ? webStorage : AsyncStorage,
     autoRefreshToken: true,

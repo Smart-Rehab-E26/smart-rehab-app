@@ -1,195 +1,79 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useBrace, useLatestRecord } from '@/ble/brace-context';
 import { BraceStatusDot } from '@/components/brace-status';
 import { Button } from '@/components/button';
-import { BarChart, LineChart, ProgressBar, Rings } from '@/components/charts';
-import { GameStats } from '@/components/game-stats';
-import { GradientCard } from '@/components/gradient-card';
+import { BarChart, LineChart, ProgressBar } from '@/components/charts';
+import { GameStats, Medal } from '@/components/game-stats';
+import { MovementGuide } from '@/components/movement/guide';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Metric, Widget, WidgetRow } from '@/components/widget';
-import { Brand, Spacing } from '@/constants/theme';
+import { ThemedView } from '@/components/themed-view';
+import { Metric, Widget } from '@/components/widget';
+import { Brand } from '@/constants/theme';
 import type { SessionRow } from '@/db/repository';
 import { useProfile } from '@/hooks/use-data';
 import { useProgress } from '@/hooks/use-progress';
-import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { dayKey } from '@/stats/gamification';
 import {
-  cleanRepPercent,
-  dailySeries,
-  flexionChangeThisWeek,
-  flexionTrend,
-  lastDays,
-  painScores,
-  totalsFor,
-  valgusCount,
-  weekdayLabels,
+  dailySeries, flexionChangeThisWeek, flexionTrend, lastDays, painScores, totalsFor, valgusCount, weekdayLabels,
 } from '@/stats/summary';
-import { DEFAULT_TARGET_FLEXION, formatDate, treatmentProgress } from '@/stats/treatment';
+import { DEFAULT_TARGET_FLEXION, treatmentProgress } from '@/stats/treatment';
 
 export default function SummaryScreen() {
   const today = useToday();
-  const { sessions } = useProgress();
-  const todays = sessions.filter((s) => dayKey(s.startedAt) === dayKey(today));
-  const hasData = sessions.length > 0;
-
+  const { sessions, plan, doneToday, demo, loading } = useProgress();
+  const { data: profile } = useProfile();
+  const recovery = profile && treatmentProgress(profile, today);
+  const next = plan.find((item) => !doneToday.has(item.id));
+  const finished = plan.filter((item) => doneToday.has(item.id)).length;
+  const totals = totalsFor(sessions.filter((s) => dayKey(s.startedAt) === dayKey(today)));
+  const date = today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <Screen
-      overline={today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-      title="Summary">
-      <RecoveryHero />
-      <GameStats />
-      <TodayPlanWidget />
-      <DailyGoalsWidget todays={todays} />
-      {hasData ? <SensorWidgets sessions={sessions} today={today} /> : <EmptyState />}
-      <BraceWidget />
-    </Screen>
-  );
-}
-
-function RecoveryHero() {
-  const { data: profile, loading } = useProfile();
-  if (loading) return null;
-  if (!profile) {
-    return (
-      <GradientCard>
-        <Text style={styles.heroTitle}>Welcome to Smart Rehab</Text>
-        <Text style={styles.heroBody}>Set up your rehab profile to track your recovery week by week.</Text>
-        <Button title="Set up profile" variant="secondary" onPress={() => router.push('/profile/edit')} />
-      </GradientCard>
-    );
-  }
-  const progress = treatmentProgress(profile);
-  return (
-    <GradientCard>
-      <View style={styles.heroRow}>
-        <View style={styles.heroText}>
-          <Text style={styles.heroOverline}>{profile.condition.toUpperCase()}</Text>
-          {progress && (
-            <Text style={styles.heroTitle}>
-              Week {progress.week}
-              <Text style={styles.heroTitleSoft}> of {progress.totalWeeks}</Text>
-            </Text>
-          )}
-          <Text style={styles.heroBody}>
-            {progress?.phase === 'finished'
-              ? 'Treatment complete. Well done!'
-              : progress?.phase === 'upcoming'
-                ? 'Your treatment has not started yet.'
-                : `${progress?.daysLeft ?? 0} days to go.`}
-          </Text>
-        </View>
-        {progress && (
-          <View style={styles.heroRing}>
-            <Rings rings={[{ progress: progress.fraction, color: '#FFFFFF' }]} size={92} />
-            <View style={styles.heroRingLabel}>
-              <Text style={styles.heroScore}>{Math.round(progress.fraction * 100)}%</Text>
-              <Text style={styles.heroScoreUnit}>done</Text>
-            </View>
+    <Screen title="Today" overline={[date, demo && 'Demo', recovery && `Week ${recovery.week} of ${recovery.totalWeeks}`].filter(Boolean).join(' · ')}>
+      {!loading && next && (
+        <MovementGuide key={next.id} exercise={next} title={'Next · ' + next.name} />
+      )}
+      {!loading && !next && (
+        <View style={styles.achievement}>
+          <Medal earned size={76} />
+          <View style={styles.flex}>
+            <ThemedText style={styles.celebrate}>Daily plan complete</ThemedText>
+            <Pressable hitSlop={8} accessibilityRole="button" onPress={() => router.push('/movements')}>
+              <ThemedText type="smallBold" style={styles.link}>Preview movements</ThemedText>
+            </Pressable>
           </View>
-        )}
-      </View>
-      {progress && (
-        <View style={styles.heroTrack}>
-          <View style={[styles.heroFill, { width: `${progress.fraction * 100}%` }]} />
         </View>
       )}
-      <View style={styles.heroFooter}>
-        <SymbolView name={{ ios: 'calendar', android: 'event', web: 'event' }} tintColor="#FFFFFF" size={14} />
-        <Text style={styles.heroBody}>
-          {formatDate(profile.treatmentStart)} – {formatDate(profile.treatmentEnd)}
-        </Text>
-      </View>
-    </GradientCard>
-  );
-}
-
-function TodayPlanWidget() {
-  const theme = useTheme();
-  const { unlocked, doneToday } = useProgress();
-  const done = unlocked.filter((e) => doneToday.has(e.id)).length;
-  return (
-    <Widget
-      title="Today's Plan"
-      icon={{ ios: 'list.bullet.clipboard.fill', android: 'assignment', web: 'assignment' }}
-      color={Brand.primary}
-      meta={`${done} of ${unlocked.length} done`}>
-      {unlocked.map((exercise) => {
-        const isDone = doneToday.has(exercise.id);
-        return (
-          <View key={exercise.id} style={styles.planRow}>
-            <View
-              style={[
-                styles.check,
-                isDone ? { backgroundColor: Brand.primary, borderColor: Brand.primary } : { borderColor: theme.backgroundSelected },
-              ]}>
-              {isDone && <Text style={styles.checkMark}>✓</Text>}
-            </View>
-            <ThemedText
-              type="small"
-              themeColor={isDone ? 'textSecondary' : 'text'}
-              style={[styles.planName, isDone && styles.strike]}>
-              {exercise.name}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {exercise.sets} × {exercise.reps}
-            </ThemedText>
-          </View>
-        );
-      })}
-    </Widget>
-  );
-}
-
-function DailyGoalsWidget({ todays }: { todays: SessionRow[] }) {
-  const { unlocked } = useProgress();
-  const totals = totalsFor(todays);
-  const items = [
-    {
-      label: 'Exercises',
-      value: totals.exercisesDone,
-      goal: unlocked.length,
-      unit: '',
-      color: Brand.primary,
-    },
-    {
-      label: 'Reps',
-      value: totals.reps,
-      goal: unlocked.reduce((sum, e) => sum + e.sets * e.reps, 0),
-      unit: '',
-      color: Brand.sky,
-    },
-    {
-      label: 'Minutes',
-      value: totals.minutes,
-      goal: unlocked.reduce((sum, e) => sum + e.durationMin, 0),
-      unit: 'min',
-      color: Brand.ice,
-    },
-  ];
-  return (
-    <Widget title="Daily Goals" icon={{ ios: 'target', android: 'track_changes', web: 'track_changes' }} color={Brand.primary}>
-      <View style={styles.activity}>
-        <Rings rings={items.map((i) => ({ progress: i.goal ? i.value / i.goal : 0, color: i.color }))} />
-        <View style={styles.legend}>
-          {items.map((item) => (
-            <View key={item.label}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {item.label}
-              </ThemedText>
-              <ThemedText style={[styles.legendValue, { color: item.color }]}>
-                {item.value}/{item.goal}
-                <ThemedText style={[styles.legendUnit, { color: item.color }]}> {item.unit}</ThemedText>
-              </ThemedText>
-            </View>
-          ))}
+      <ThemedView type="backgroundElement" style={styles.plan}>
+        <View style={styles.spread}>
+          <ThemedText style={styles.title}>Today’s plan</ThemedText>
+          <ThemedText type="smallBold" themeColor="textSecondary">{finished} of {plan.length} done</ThemedText>
         </View>
-      </View>
-    </Widget>
+        {plan.map((item) => (
+          <Pressable accessibilityRole="button" key={item.id} style={styles.row}
+            onPress={() => router.push({ pathname: '/exercises/[exerciseId]', params: { exerciseId: item.id } })}>
+            <View style={[styles.check, doneToday.has(item.id) && styles.done]}>
+              {doneToday.has(item.id) && <ThemedText type="smallBold" style={styles.white}>✓</ThemedText>}
+            </View>
+            <ThemedText type="smallBold" style={styles.flex}>{item.name}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{item.sets} × {item.reps} reps</ThemedText>
+          </Pressable>
+        ))}
+        {next ? <Button title={`Open ${next.name.toLowerCase()}`} onPress={() => router.push({ pathname: '/exercises/[exerciseId]', params: { exerciseId: next.id } })} />
+          : <Button title="View progress" onPress={() => router.push('/progress')} />}
+      </ThemedView>
+      <GameStats />
+      {!profile && <Button title="Set up rehab profile" variant="secondary" onPress={() => router.push('/profile/edit')} />}
+      {sessions.length > 0 && <>
+        <ThemedText style={styles.title}>Session data</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{totals.reps} reps · {totals.minutes} minutes today</ThemedText>
+        <SensorWidgets sessions={sessions} today={today} />
+      </>}
+      <BraceWidget />
+    </Screen>
   );
 }
 
@@ -202,8 +86,6 @@ function SensorWidgets({ sessions, today }: { sessions: SessionRow[]; today: Dat
   const trend = flexionTrend(sessions, since);
   const best = trend.length ? Math.max(...trend) : 0;
   const change = flexionChangeThisWeek(sessions, today);
-  const weekSessions = sessions.filter((s) => s.startedAt >= week[0].getTime());
-  const form = dailySeries(sessions, week, cleanRepPercent);
   const valgus = dailySeries(sessions, week, valgusCount);
   const pain = painScores(sessions, 7);
   const last = sessions[0];
@@ -227,27 +109,21 @@ function SensorWidgets({ sessions, today }: { sessions: SessionRow[]; today: Dat
         </View>
         {trend.length > 1 && <LineChart data={trend} target={target} color={Brand.primary} height={90} />}
         <ThemedText type="small" themeColor="textSecondary">
-          Best knee bend per day · dashed line is your goal
+          {trend.length > 1 ? 'Daily best bend · dashed line shows your goal' : 'Best recorded knee bend'}
         </ThemedText>
       </Widget>
 
-      <WidgetRow>
-        <Widget title="Form" icon={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} color={Brand.sky}>
-          <Metric value={`${cleanRepPercent(weekSessions)}%`} unit="clean" />
-          <BarChart data={form} color={Brand.sky} height={44} labels={weekLabels} />
-        </Widget>
-        <Widget
+      <Widget
           title="Alignment"
           icon={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
           color={Brand.warning}>
-          <Metric value={`${valgus[valgus.length - 1]}`} unit="valgus today" />
+          <Metric value={`${valgus[valgus.length - 1]}`} unit="sideways knee alerts today" />
           <BarChart data={valgus} color={Brand.warning} height={44} labels={weekLabels} />
         </Widget>
-      </WidgetRow>
 
-      <WidgetRow>
+      <>
         <Widget
-          title="Muscle Activation"
+          title="Muscle activity"
           icon={{ ios: 'bolt.fill', android: 'bolt', web: 'bolt' }}
           color={Brand.primary}
           meta="last session">
@@ -260,19 +136,8 @@ function SensorWidgets({ sessions, today }: { sessions: SessionRow[]; today: Dat
             {pain.length > 1 && <LineChart data={pain} color={Brand.deep} height={44} />}
           </Widget>
         )}
-      </WidgetRow>
+      </>
     </>
-  );
-}
-
-function EmptyState() {
-  return (
-    <Widget title="Your data" icon={{ ios: 'chart.xyaxis.line', android: 'show_chart', web: 'show_chart' }} color={Brand.primary}>
-      <ThemedText type="small" themeColor="textSecondary">
-        Knee bend, form, alignment and muscle activation appear here after your first exercise with the brace.
-      </ThemedText>
-      <Button title="Go to exercises" onPress={() => router.push('/exercises')} />
-    </Widget>
   );
 }
 
@@ -309,7 +174,7 @@ function BraceWidget() {
         )}
         {connected && (reading?.flags.pressure1Alert || reading?.flags.pressure2Alert) && (
           <ThemedText type="smallBold" style={{ color: Brand.warning }}>
-            ⚠ Knee caving in
+            Alignment alert
           </ThemedText>
         )}
       </View>
@@ -319,119 +184,16 @@ function BraceWidget() {
 }
 
 const styles = StyleSheet.create({
-  spread: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  heroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-  },
-  heroText: {
-    flex: 1,
-    gap: Spacing.one,
-  },
-  heroOverline: {
-    color: '#FFFFFFB3',
-    fontSize: 12,
-    fontWeight: 700,
-    letterSpacing: 0.5,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: 800,
-  },
-  heroTitleSoft: {
-    color: '#FFFFFFB3',
-    fontWeight: 600,
-  },
-  heroBody: {
-    color: '#FFFFFFE6',
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 500,
-  },
-  heroRing: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroRingLabel: {
-    position: 'absolute',
-    alignItems: 'center',
-  },
-  heroScore: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: 800,
-  },
-  heroScoreUnit: {
-    color: '#FFFFFFB3',
-    fontSize: 11,
-    fontWeight: 600,
-  },
-  heroTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#FFFFFF40',
-    overflow: 'hidden',
-  },
-  heroFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: '#FFFFFF',
-  },
-  heroFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  planRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two + 4,
-    paddingVertical: 2,
-  },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkMark: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: 800,
-  },
-  planName: {
-    flex: 1,
-  },
-  strike: {
-    textDecorationLine: 'line-through',
-  },
-  activity: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.four,
-  },
-  legend: {
-    gap: Spacing.one,
-  },
-  legendValue: {
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: 700,
-  },
-  legendUnit: {
-    fontSize: 14,
-    fontWeight: 600,
-  },
-  gapSmall: {
-    gap: Spacing.one,
-  },
+  achievement: { backgroundColor: '#102547', padding: 22, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 18 },
+  celebrate: { color: '#FFF', fontSize: 24, fontWeight: '700', lineHeight: 30 },
+  link: { color: '#AEF0D8', paddingTop: 10, paddingBottom: 4 },
+  spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  plan: { borderRadius: 20, padding: 18, gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
+  check: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#93A7C2', alignItems: 'center', justifyContent: 'center' },
+  done: { backgroundColor: '#15785F', borderColor: '#15785F' },
+  white: { color: 'white', lineHeight: 16 },
+  flex: { flex: 1 },
+  gapSmall: { gap: 4 },
 });

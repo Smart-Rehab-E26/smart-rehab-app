@@ -30,9 +30,6 @@ export function Widget({ title, icon, color, meta, children }: Props) {
             {meta}
           </ThemedText>
         )}
-        <ThemedText type="small" style={{ color: theme.textSecondary }}>
-          ›
-        </ThemedText>
       </View>
       {children}
     </ThemedView>

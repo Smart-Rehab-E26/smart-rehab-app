@@ -16,6 +16,13 @@ export type SessionStats = {
   lastTMs: number | null;
 };
 
+export type RepSummary = {
+  number: number;
+  peakAngle: number;
+  alignmentAlert: boolean;
+  angleAlert: boolean;
+};
+
 const MIN_REP_MS = 800;
 
 export function emptyStats(): SessionStats {
@@ -42,7 +49,16 @@ export class SessionTracker {
   private stats = emptyStats();
   private inRep = false;
   private repStartTMs = 0;
-  private repHadProblem = false;
+  private alignmentAlert = false;
+  private angleAlert = false;
+  private peakAngle = 0;
+  private lastAngle = 0;
+  private completed: RepSummary | null = null;
+
+  get lastRep() { return this.completed; }
+  get returning() {
+    return this.inRep && (this.peakAngle >= this.exercise.targetAngle || this.peakAngle - this.lastAngle > 1.5);
+  }
   private wasValgus = false;
   private wasAngleLimit = false;
   private thighBaseline: number | null = null;
@@ -59,6 +75,7 @@ export class SessionTracker {
 
   private add(r: DataRecord) {
     const s = this.stats;
+    this.lastAngle = r.potAngle;
     s.samples++;
     s.firstTMs ??= r.tMs;
     s.lastTMs = r.tMs;
@@ -78,15 +95,23 @@ export class SessionTracker {
     if (!this.inRep && value >= high) {
       this.inRep = true;
       this.repStartTMs = r.tMs;
-      this.repHadProblem = false;
+      this.alignmentAlert = false;
+      this.angleAlert = false;
+      this.peakAngle = r.potAngle;
     }
     if (this.inRep) {
-      if (valgus || r.flags.angleLimit) this.repHadProblem = true;
+      this.alignmentAlert ||= valgus;
+      this.angleAlert ||= r.flags.angleLimit;
+      this.peakAngle = Math.max(this.peakAngle, r.potAngle);
       if (value <= low) {
         this.inRep = false;
         if (r.tMs - this.repStartTMs >= MIN_REP_MS) {
           s.reps++;
-          if (!this.repHadProblem) s.cleanReps++;
+          if (!this.alignmentAlert && !this.angleAlert) s.cleanReps++;
+          this.completed = {
+            number: s.reps, peakAngle: this.peakAngle,
+            alignmentAlert: this.alignmentAlert, angleAlert: this.angleAlert,
+          };
         }
       }
     }

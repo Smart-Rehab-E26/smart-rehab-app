@@ -15,7 +15,7 @@ export default function BraceScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
         {brace.brace && (
           <ThemedView type="backgroundElement" style={styles.card}>
             <View style={styles.row}>

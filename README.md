@@ -4,7 +4,7 @@ Mobile app for the Smart Rehab knee brace (SDU, EXT E26 team project). The brace
 
 Current status: connects to the brace over BLE (Live and Info characteristics), records exercise sessions on the phone (SQLite), and shows real progress with Duolingo-style points, streaks and unlocks. A simulated brace and a replay of a real brace recording are built in for demos.
 
-Stack: Expo SDK 57, React Native, TypeScript, Expo Router (file-based routing in `src/app/`), expo-sqlite, react-native-ble-plx, Supabase auth.
+Stack: Expo SDK 58, React Native 0.88, TypeScript, Expo Router (file-based routing in `src/app/`), expo-sqlite, react-native-ble-plx, Supabase auth.
 
 ## Dev container (no local Node.js needed)
 
@@ -16,7 +16,7 @@ docker run --rm -v "${PWD}:/app" -v smart-rehab-node-modules:/app/node_modules -
 
 ## Prerequisites (Windows)
 
-Install Node.js LTS:
+Use Node.js 24 LTS (24.3 or later).
 
 ```powershell
 winget install OpenJS.NodeJS.LTS
@@ -61,6 +61,19 @@ cd smart-rehab-app
 npm install
 ```
 
+## Local demo on Android
+
+The development build can run without a Supabase account. In PowerShell, with the Android emulator open, run:
+
+```powershell
+$env:EXPO_PUBLIC_SMART_REHAB_DEMO = "1"
+npm.cmd run android
+```
+
+Choose **Enter demo** for a local profile. Under **Exercises**, open **Mini squats**, select **Use simulated brace**, then **Start exercise**. Demo data stays in a separate SQLite database on the device. **Preview exercises** shows the six illustrated movements without starting a session or unlocking exercises.
+
+For normal sign-in, remove the demo flag with `Remove-Item Env:EXPO_PUBLIC_SMART_REHAB_DEMO`, supply the project URL and publishable key in `.env.local` as shown in `.env.example`, and restart Metro. Release builds ignore the demo flag.
+
 ## Run
 
 ```powershell
@@ -83,13 +96,15 @@ Then:
 npx expo start --tunnel
 ```
 
-Expo Go may ask you to sign in. Create a free account at https://expo.dev, then:
+For iPhone, use Expo Go for SDK 58 and sign in to the same Expo account on the phone and PC. To start the local demo in PowerShell, run
 
 ```powershell
 npx expo login
+$env:EXPO_PUBLIC_SMART_REHAB_DEMO = "1"
+npx expo start --go --lan
 ```
 
-Sign in to the same account in Expo Go.
+Scan the QR code with the iPhone camera and choose **Enter demo**. Use **Simulated** or **Replay** for the brace.
 
 ## Android emulator (Windows)
 
@@ -99,7 +114,7 @@ Sign in to the same account in Expo Go.
    winget install Google.AndroidStudio
    ```
 
-2. Open Android Studio. On first launch choose Standard setup and accept the licenses.
+2. Open Android Studio. On first launch choose Standard setup and accept the licenses. For a native build, install **CMake 3.31.6** under **SDK Manager → SDK Tools → Show Package Details**. The Windows prebuild plugin selects this version to support long native build paths. If you already have a generated Android project, run `npx expo prebuild --platform android` to apply the updated settings.
 3. Create a virtual device: More Actions > Virtual Device Manager > +. Pick a Pixel device with the latest Google Play image.
 4. Set `ANDROID_HOME` and `PATH`:
 
@@ -137,13 +152,13 @@ The app uses `react-native-ble-plx`, so **Expo Go cannot connect to the brace**.
 
 Connect the brace from **Profile → Smart brace → Connect brace**. The app scans for the brace service UUID, raises the MTU on Android, reads Info and subscribes to Live. The brace is remembered and reconnects automatically.
 
-No brace at hand? On the same screen choose **Simulated** (75 Hz knee bends) or **Replay** (the packets recorded from the real brace in `src/sensors/knee-brace-capture.ts`).
+No brace at hand? On the same screen choose **Simulated** (75 Hz data for the selected exercise) or **Replay** (the packets recorded from the real brace in `src/sensors/knee-brace-capture.ts`).
 
 ## Gamification
 
-- +10 points for every exercise completed successfully (all reps, target angle reached, at least 70 % clean reps). Otherwise a sad face shows what went wrong.
-- Daily streak: consecutive days with at least one completed exercise.
-- A new exercise unlocks every 50 points (`UNLOCK_STEP` in `src/data/exercises.ts`).
+- Each exercise earns 10 points on its first successful completion per local day. Extra reps and repeat sessions earn no extra points. Pain entries do not affect scoring.
+- A streak counts consecutive days with the full daily plan completed. Demo mode uses seated knee bends and mini squats. Standard mode uses the two initially unlocked movements. Other movements stay in the library.
+- Existing unlock thresholds remain in `src/data/exercises.ts`. Movement previews are available at any time. The angles and animations are prototype examples pending clinical review.
 
 ## Before pushing
 

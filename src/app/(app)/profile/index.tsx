@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BraceCard } from '@/components/brace-status';
@@ -13,16 +13,18 @@ import { ThemedView } from '@/components/themed-view';
 import { Brand, Spacing } from '@/constants/theme';
 import { deleteUserData } from '@/db/repository';
 import { useProfile } from '@/hooks/use-data';
-import { useUser } from '@/hooks/use-user';
+import { DemoContext, useUser } from '@/hooks/use-user';
 import { supabase } from '@/lib/supabase';
 import { formatDate, treatmentProgress } from '@/stats/treatment';
 
 export default function ProfileScreen() {
   const user = useUser();
+  const setDemo = useContext(DemoContext);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   async function handleSignOut() {
+    if (!supabase) return setDemo?.(false);
     setIsSigningOut(true);
     setSignOutError(null);
 

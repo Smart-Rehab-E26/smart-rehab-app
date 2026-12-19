@@ -1,6 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import type { Exercise } from '@/data/exercises';
 import { getSetting, setSetting } from '@/db/repository';
 import { MockSensorSource } from '@/sensors/mock-sensor-source';
 import { ReplaySensorSource } from '@/sensors/replay-sensor-source';
@@ -30,7 +31,7 @@ type BraceContextValue = {
   disconnect(): Promise<void>;
   forget(): Promise<void>;
   /** Raw records as they arrive. */
-  subscribe(listener: (records: DataRecord[]) => void): () => void;
+  subscribe(listener: (records: DataRecord[]) => void, exercise?: Exercise): () => void;
 };
 
 const SETTING_KEY = 'brace.saved';
@@ -250,9 +251,12 @@ export function BraceProvider({ children }: { children: ReactNode }) {
     await save(null);
   }, [disconnectCurrent, save]);
 
-  const subscribe = useCallback((listener: (records: DataRecord[]) => void) => {
+  const subscribe = useCallback((listener: (records: DataRecord[]) => void, exercise?: Exercise) => {
+    const source = simulator.current?.source;
+    if (exercise && source instanceof MockSensorSource) source.setExercise(exercise);
     listeners.current.add(listener);
     return () => {
+      if (exercise && source instanceof MockSensorSource) source.setExercise();
       listeners.current.delete(listener);
     };
   }, []);

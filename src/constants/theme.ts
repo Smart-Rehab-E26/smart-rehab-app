@@ -13,20 +13,20 @@ export const Colors = {
     background: '#F1F5FB',
     backgroundElement: '#FFFFFF',
     backgroundSelected: '#E3EBF7',
-    textSecondary: '#7A8699',
+    textSecondary: '#536680',
   },
   dark: {
     text: '#ffffff',
     background: '#060B14',
     backgroundElement: '#111A2B',
     backgroundSelected: '#1C2740',
-    textSecondary: '#8592A8',
+    textSecondary: '#A8B9D2',
   },
 } as const;
 
 /** Smart Rehab brand blues, plus status colors for good/warning. */
 export const Brand = {
-  primary: '#1769FF',
+  primary: '#1259D2',
   deep: '#0A3FA8',
   sky: '#4FA3FF',
   ice: '#8CC4FF',
