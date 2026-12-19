@@ -150,7 +150,13 @@ export async function finishSession(
     `UPDATE sessions SET
        ended_at = ?, status = 'closed', reps = ?, clean_reps = ?, max_flexion = ?, min_angle = ?,
        valgus_events = ?, angle_limit_events = ?, emg_quad_peak = ?, emg_ham_peak = ?, form_percent = ?,
-       success = ?, points = ?, fail_reasons = ?, synced = 0
+       success = ?, points = CASE WHEN EXISTS (
+         SELECT 1 FROM sessions prior
+         WHERE prior.user_id = sessions.user_id AND prior.exercise_id = sessions.exercise_id
+           AND prior.id <> sessions.id AND prior.status = 'closed' AND prior.points > 0
+           AND date(prior.started_at / 1000, 'unixepoch', 'localtime') =
+               date(sessions.started_at / 1000, 'unixepoch', 'localtime')
+       ) THEN 0 ELSE ? END, fail_reasons = ?, synced = 0
      WHERE id = ?`,
     endedAt,
     stats.reps,
@@ -167,7 +173,9 @@ export async function finishSession(
     JSON.stringify(result.reasons),
     id,
   );
+  const saved = await db.getFirstAsync<{ points: number }>('SELECT points FROM sessions WHERE id = ?', id);
   notifyDataChanged();
+  return { ...result, points: saved?.points ?? 0 };
 }
 
 export async function setPainScore(db: SQLiteDatabase, id: string, painScore: number) {

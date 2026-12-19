@@ -44,6 +44,25 @@ export function totalPoints(sessions: Pick<ScoredSession, 'points'>[]) {
   return sessions.reduce((sum, s) => sum + s.points, 0);
 }
 
+/** Count a day once, when all exercises in the daily plan have been completed. */
+export function planDays(
+  sessions: (ScoredSession & { exerciseId: string })[],
+  plan: Pick<Exercise, 'id'>[],
+) {
+  const byDay = new Map<string, Set<string>>();
+  const complete: ScoredSession[] = [];
+  for (const session of sessions) {
+    if (!session.success || !plan.some((e) => e.id === session.exerciseId)) continue;
+    const key = dayKey(session.startedAt);
+    const ids = byDay.get(key) ?? new Set<string>();
+    if (ids.has(session.exerciseId)) continue;
+    ids.add(session.exerciseId);
+    byDay.set(key, ids);
+    if (ids.size === plan.length) complete.push(session);
+  }
+  return complete;
+}
+
 /** Local calendar day, e.g. "2026-12-16". */
 export function dayKey(time: number | Date) {
   const d = new Date(time);

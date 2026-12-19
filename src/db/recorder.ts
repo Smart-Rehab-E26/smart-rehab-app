@@ -62,9 +62,12 @@ export class SessionRecorder {
     await this.flush();
     const stats = this.tracker.current;
     const result = evaluateAttempt(stats, this.exercise);
-    if (stats.samples === 0) await deleteSession(this.db, this.id);
-    else await finishSession(this.db, this.id, stats, result, Date.now());
-    return { stats, result };
+    if (stats.samples === 0) {
+      await deleteSession(this.db, this.id);
+      return { stats, result };
+    }
+    const saved = await finishSession(this.db, this.id, stats, result, Date.now());
+    return { stats, result: saved };
   }
 
   private flush() {
