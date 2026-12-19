@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { type PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ export function Screen({
 }: PropsWithChildren<{ title: string; overline?: string }>) {
   return (
     <ThemedView style={styles.container}>
+      <StatusBar style="auto" />
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <ScrollView contentContainerStyle={styles.content}>
           <ThemedView>
@@ -52,7 +54,8 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: Spacing.three,
-    padding: Spacing.four,
+    paddingHorizontal: 20,
+    paddingTop: 16,
     paddingBottom: BottomTabInset + Spacing.four,
   },
   card: {
@@ -61,6 +64,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   overline: {
-    textTransform: 'uppercase',
+    fontWeight: '500',
   },
 });

@@ -1,21 +1,25 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
 import { Brand, Colors } from '@/constants/theme';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const glass = isLiquidGlassAvailable();
+  const colors = Colors[scheme ?? 'light'];
 
+  const accent = scheme === 'dark' ? Brand.ice : Brand.primary;
   return (
     <NativeTabs
-      backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      tintColor={Brand.primary}
-      iconColor={{ selected: Brand.primary }}
-      labelStyle={{ selected: { color: Brand.primary } }}>
+      labelVisibilityMode="labeled"
+      backgroundColor={glass ? undefined : colors.background}
+      indicatorColor={glass ? undefined : colors.backgroundElement}
+      tintColor={accent}
+      iconColor={{ selected: accent }}
+      labelStyle={{ selected: { color: accent } }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Summary</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="square.grid.2x2.fill" md="dashboard" />
       </NativeTabs.Trigger>
 

@@ -48,7 +48,7 @@ function ProfileForm({ initial }: { initial: PatientProfile }) {
   return (
     <ThemedView style={styles.flex}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Field label="Recovering from">
             <Input value={profile.condition} onChangeText={(condition) => update({ condition })} />
           </Field>

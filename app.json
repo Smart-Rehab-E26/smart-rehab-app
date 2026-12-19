@@ -42,7 +42,17 @@
           "neverForLocation": true,
           "bluetoothAlwaysPermission": "Smart Rehab uses Bluetooth to connect to your knee brace."
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-asset",
+      "./plugins/with-windows-cmake"
     ],
     "experiments": {
       "typedRoutes": true,
