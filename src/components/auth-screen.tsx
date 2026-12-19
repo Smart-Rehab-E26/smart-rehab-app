@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useContext, useState } from 'react';
 import { Image } from 'expo-image';
 import {
   KeyboardAvoidingView,
@@ -12,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { DemoContext } from '@/hooks/use-user';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Brand, Colors, Spacing } from '@/constants/theme';
@@ -23,6 +27,7 @@ const IMAGE_BACKGROUND = '#F1F1F3';
 
 export function AuthScreen() {
   const theme = useTheme();
+  const setDemo = useContext(DemoContext);
   const screenBackground =
     theme.background === Colors.light.background ? IMAGE_BACKGROUND : theme.background;
   const [mode, setMode] = useState<AuthMode>('signIn');
@@ -34,6 +39,7 @@ export function AuthScreen() {
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   async function handleSubmit() {
+    if (!supabase) return;
     setErrorMessage(null);
     setInfoMessage(null);
 
@@ -92,6 +98,7 @@ export function AuthScreen() {
 
   return (
     <ThemedView style={[styles.container, { backgroundColor: screenBackground }]}>
+      <StatusBar style="auto" />
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -108,116 +115,127 @@ export function AuthScreen() {
               />
             </View>
             <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="subtitle" style={styles.title}>
-                {isSignUp ? 'Create account' : 'Welcome back'}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {isSignUp
-                  ? 'Save your rehabilitation progress privately.'
-                  : 'Sign in to continue to your rehabilitation summary.'}
-              </ThemedText>
+              {setDemo ? (
+                <>
+                  <ThemedText type="subtitle">Smart Rehab</ThemedText>
+                  <ThemedText>Local demo · Your sessions stay on this device.</ThemedText>
+                  <Button title="Enter demo" onPress={() => setDemo(true)} />
+                </>
+              ) : (
+                <>
+                  <ThemedText type="subtitle" style={styles.title}>
+                    {isSignUp ? 'Create account' : 'Welcome back'}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {isSignUp
+                      ? 'Save your rehabilitation progress privately.'
+                      : 'Sign in to continue to your rehabilitation summary.'}
+                  </ThemedText>
 
-              <View style={styles.fields}>
-                <TextInput
-                  accessibilityLabel="Email address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  onChangeText={setEmail}
-                  placeholder="Email address"
-                  placeholderTextColor={theme.textSecondary}
-                  returnKeyType="next"
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: screenBackground,
-                      borderColor: theme.backgroundSelected,
-                      color: theme.text,
-                    },
-                  ]}
-                  value={email}
-                />
-                <TextInput
-                  accessibilityLabel="Password"
-                  autoCapitalize="none"
-                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                  onChangeText={setPassword}
-                  onSubmitEditing={() => void handleSubmit()}
-                  placeholder="Password"
-                  placeholderTextColor={theme.textSecondary}
-                  returnKeyType="done"
-                  secureTextEntry
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: screenBackground,
-                      borderColor: theme.backgroundSelected,
-                      color: theme.text,
-                    },
-                  ]}
-                  value={password}
-                />
-                {isSignUp && (
-                  <TextInput
-                    accessibilityLabel="Confirm password"
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    onChangeText={setConfirmPassword}
-                    onSubmitEditing={() => void handleSubmit()}
-                    placeholder="Confirm password"
-                    placeholderTextColor={theme.textSecondary}
-                    returnKeyType="done"
-                    secureTextEntry
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: screenBackground,
-                        borderColor: theme.backgroundSelected,
-                        color: theme.text,
-                      },
-                    ]}
-                    value={confirmPassword}
-                  />
-                )}
-              </View>
+                  <View style={styles.fields}>
+                    <TextInput
+                      accessibilityLabel="Email address"
+                      autoCapitalize="none"
+                      autoComplete="email"
+                      autoCorrect={false}
+                      keyboardType="email-address"
+                      onChangeText={setEmail}
+                      placeholder="Email address"
+                      placeholderTextColor={theme.textSecondary}
+                      returnKeyType="next"
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: screenBackground,
+                          borderColor: theme.backgroundSelected,
+                          color: theme.text,
+                        },
+                      ]}
+                      value={email}
+                    />
+                    <TextInput
+                      accessibilityLabel="Password"
+                      autoCapitalize="none"
+                      autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                      onChangeText={setPassword}
+                      onSubmitEditing={() => void handleSubmit()}
+                      placeholder="Password"
+                      placeholderTextColor={theme.textSecondary}
+                      returnKeyType="done"
+                      secureTextEntry
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: screenBackground,
+                          borderColor: theme.backgroundSelected,
+                          color: theme.text,
+                        },
+                      ]}
+                      value={password}
+                    />
+                    {isSignUp && (
+                      <TextInput
+                        accessibilityLabel="Confirm password"
+                        autoCapitalize="none"
+                        autoComplete="new-password"
+                        onChangeText={setConfirmPassword}
+                        onSubmitEditing={() => void handleSubmit()}
+                        placeholder="Confirm password"
+                        placeholderTextColor={theme.textSecondary}
+                        returnKeyType="done"
+                        secureTextEntry
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: screenBackground,
+                            borderColor: theme.backgroundSelected,
+                            color: theme.text,
+                          },
+                        ]}
+                        value={confirmPassword}
+                      />
+                    )}
+                  </View>
 
-              {errorMessage && (
-                <ThemedText accessibilityRole="alert" style={styles.error}>
-                  {errorMessage}
-                </ThemedText>
+                  {errorMessage && (
+                    <ThemedText accessibilityRole="alert" style={styles.error}>
+                      {errorMessage}
+                    </ThemedText>
+                  )}
+                  {infoMessage && (
+                    <ThemedText accessibilityRole="alert" style={styles.info}>
+                      {infoMessage}
+                    </ThemedText>
+                  )}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isSubmitting }}
+                    disabled={isSubmitting}
+                    onPress={() => void handleSubmit()}
+                    style={({ pressed }) => [
+                      styles.submitButton,
+                      (pressed || isSubmitting) && styles.pressed,
+                    ]}>
+                    <Text style={styles.submitButtonText}>
+                      {isSubmitting ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'}
+                    </Text>
+                  </Pressable>
+
+                  <View style={styles.modeRow}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {isSignUp ? 'Already have an account?' : 'New to Smart Rehab?'}
+                    </ThemedText>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={isSubmitting}
+                      onPress={() => changeMode(isSignUp ? 'signIn' : 'signUp')}>
+                      <Text style={styles.modeLink}>{isSignUp ? 'Sign in' : 'Create account'}</Text>
+                    </Pressable>
+                  </View>
+                </>
               )}
-              {infoMessage && (
-                <ThemedText accessibilityRole="alert" style={styles.info}>
-                  {infoMessage}
-                </ThemedText>
-              )}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: isSubmitting }}
-                disabled={isSubmitting}
-                onPress={() => void handleSubmit()}
-                style={({ pressed }) => [
-                  styles.submitButton,
-                  (pressed || isSubmitting) && styles.pressed,
-                ]}>
-                <Text style={styles.submitButtonText}>
-                  {isSubmitting ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'}
-                </Text>
-              </Pressable>
-
-              <View style={styles.modeRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {isSignUp ? 'Already have an account?' : 'New to Smart Rehab?'}
-                </ThemedText>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={isSubmitting}
-                  onPress={() => changeMode(isSignUp ? 'signIn' : 'signUp')}>
-                  <Text style={styles.modeLink}>{isSignUp ? 'Sign in' : 'Create account'}</Text>
-                </Pressable>
-              </View>
+              <Button title="Preview exercises" variant="secondary" onPress={() => router.push('/movements')} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -244,6 +262,12 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: IMAGE_BACKGROUND,
+    borderRadius: 24,
+    overflow: 'hidden',
+    width: '100%',
+    maxWidth: 480,
     flexGrow: 1,
     justifyContent: 'center',
     maxHeight: 420,
