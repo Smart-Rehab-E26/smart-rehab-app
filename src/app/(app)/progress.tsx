@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Medal } from '@/components/game-stats';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -13,7 +13,7 @@ import { useProfile } from '@/hooks/use-data';
 import { useProgress } from '@/hooks/use-progress';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { cleanRepPercent, currentWeek, dailySeries, flexionTrend, lastDays, successCount, weekdayLabels } from '@/stats/summary';
+import { cleanRepPercent, currentWeek, dailySeries, flexionTrend, lastDays, weekdayLabels } from '@/stats/summary';
 import { DEFAULT_TARGET_FLEXION } from '@/stats/treatment';
 
 const ranges = ['Week', 'Month', 'All'] as const;
@@ -24,7 +24,7 @@ export default function ProgressScreen() {
   const theme = useTheme();
   const today = useToday();
   const [range, setRange] = useState<(typeof ranges)[number]>('Month');
-  const { sessions, longestStreak, streak, unlocked, points } = useProgress();
+  const { sessions, longestStreak, completedDays, plan, points } = useProgress();
   const { data: profile } = useProfile();
   const target = profile?.targetFlexion ?? DEFAULT_TARGET_FLEXION;
 
@@ -32,27 +32,22 @@ export default function ProgressScreen() {
   const since = days === null ? 0 : lastDays(days, today)[0].getTime();
   const shown = sessions.filter((s) => s.startedAt >= since);
   const trend = flexionTrend(shown, since);
-  const bestEver = sessions.length ? Math.round(Math.max(...sessions.map((s) => s.maxFlexion))) : 0;
   const best = trend.length ? Math.max(...trend) : 0;
   const week = currentWeek(today);
-  const adherence = dailySeries(sessions, week, successCount);
+  const adherence = dailySeries(sessions, week, (day) => plan.filter((item) => day.some((s) => s.exerciseId === item.id && s.success)).length);
 
   const stats = [
     { label: 'Sessions', value: `${shown.length}` },
     { label: 'Best bend', value: `${best}°` },
-    { label: 'Clean reps', value: `${cleanRepPercent(shown)}%` },
-    { label: 'Longest streak', value: `${longestStreak}` },
+    { label: 'Reps without alerts', value: `${cleanRepPercent(shown)}%` },
+    { label: 'Best streak · all time', value: `${longestStreak}` },
   ];
 
   const milestones = [
     { title: 'First exercise', achieved: sessions.some((s) => s.success), detail: 'Complete any exercise' },
-    { title: '90° knee bend', achieved: bestEver >= 90, detail: `Best so far ${bestEver}°` },
-    { title: `${target}° knee bend`, achieved: bestEver >= target, detail: 'Your goal' },
-    {
-      title: '7-day streak',
-      achieved: longestStreak >= 7,
-      detail: `${Math.min(streak.days, 7)} of 7 days`,
-    },
+    { title: 'First full day', achieved: completedDays.size >= 1, detail: 'Complete your daily plan' },
+    { title: 'Three-day streak', achieved: longestStreak >= 3, detail: `${Math.min(longestStreak, 3)} of 3 days in a row` },
+    { title: 'One full week', achieved: longestStreak >= 7, detail: `${Math.min(longestStreak, 7)} of 7 days in a row` },
     { title: '100 points', achieved: points >= 100, detail: `${Math.min(points, 100)} of 100` },
   ];
 
@@ -100,13 +95,13 @@ export default function ProgressScreen() {
       </Widget>
 
       <Widget
-        title="Exercises This Week"
+        title="This week’s plan"
         icon={{ ios: 'calendar', android: 'event', web: 'event' }}
-        color={Brand.sky}
-        meta={`goal ${unlocked.length} / day`}>
+        color={theme.text}
+        meta={`goal ${plan.length} / day`}>
         <Metric
           value={`${adherence.reduce((a, b) => a + b, 0)}`}
-          unit={`of ${unlocked.length * 7} completed`}
+          unit={`of ${plan.length * 7} completed`}
         />
         <BarChart
           data={adherence}
@@ -117,26 +112,16 @@ export default function ProgressScreen() {
         />
       </Widget>
 
-      <Widget title="Milestones" icon={{ ios: 'trophy.fill', android: 'emoji_events', web: 'emoji_events' }} color={Brand.warning}>
+      <Widget title="Milestones" meta={`${milestones.filter((m) => m.achieved).length} of ${milestones.length} earned`} icon={{ ios: 'trophy.fill', android: 'emoji_events', web: 'emoji_events' }} color={theme.text}>
         {milestones.map((m) => (
           <View key={m.title} style={styles.listRow}>
-            <View style={[styles.badge, { backgroundColor: m.achieved ? Brand.primary : theme.backgroundSelected }]}>
-              <SymbolView
-                name={
-                  m.achieved
-                    ? { ios: 'checkmark', android: 'check', web: 'check' }
-                    : { ios: 'lock.fill', android: 'lock', web: 'lock' }
-                }
-                tintColor={m.achieved ? '#FFFFFF' : theme.textSecondary}
-                size={14}
-              />
-            </View>
+            <Medal earned={m.achieved} size={42} />
             <View style={styles.listText}>
               <ThemedText type="smallBold" themeColor={m.achieved ? 'text' : 'textSecondary'}>
                 {m.title}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {m.detail}
+                {m.achieved ? 'Earned' : m.detail}
               </ThemedText>
             </View>
           </View>
@@ -151,9 +136,7 @@ export default function ProgressScreen() {
         )}
         {shown.slice(0, MAX_HISTORY).map((session) => (
           <View key={session.id} style={styles.listRow}>
-            <ThemedText style={styles.face} accessibilityLabel={session.success ? 'Completed' : 'Not completed'}>
-              {session.success ? '😊' : '😢'}
-            </ThemedText>
+            <ThemedText accessibilityLabel={session.success ? 'Completed' : 'Saved'}>{session.success ? '✓' : '·'}</ThemedText>
             <View style={styles.listText}>
               <ThemedText type="smallBold">{findExercise(session.exerciseId)?.name ?? session.exerciseId}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -161,11 +144,7 @@ export default function ProgressScreen() {
                 {session.reps} reps · max {Math.round(session.maxFlexion)}°
               </ThemedText>
             </View>
-            <ThemedText
-              type="smallBold"
-              style={{ color: session.formPercent >= 85 ? Brand.success : Brand.warning }}>
-              {session.formPercent}%
-            </ThemedText>
+            <ThemedText type="smallBold">{session.points ? `+${session.points} pts` : 'Saved'}</ThemedText>
           </View>
         ))}
       </Widget>
@@ -211,16 +190,5 @@ const styles = StyleSheet.create({
   },
   listText: {
     flex: 1,
-  },
-  badge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  face: {
-    fontSize: 22,
-    lineHeight: 28,
   },
 });
