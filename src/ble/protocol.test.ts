@@ -5,6 +5,7 @@ import {
   decodeRecords,
   encodeRecords,
   encodeTimeAnchor,
+  parseFlags,
   parseInfo,
   parseLiveMessage,
   parseRecord,
@@ -52,6 +53,38 @@ describe('parseLiveMessage', () => {
     expect(parseLiveMessage(new Uint8Array([]))).toEqual([]);
     expect(parseLiveMessage(new Uint8Array([0x02, 1]))).toEqual([]);
     expect(parseLiveMessage(new Uint8Array([0x01, 3, 0, 0]))).toEqual([]);
+  });
+});
+
+describe('parseFlags', () => {
+  it('decodes the pressure (valgus) alerts and sensor health bits independently', () => {
+    expect(parseFlags(0b000110)).toEqual({
+      angleLimit: false,
+      pressure1Alert: true,
+      pressure2Alert: true,
+      imu1Ok: false,
+      imu2Ok: false,
+      potOk: false,
+    });
+    expect(Object.values(parseFlags(0x3f)).every(Boolean)).toBe(true);
+    expect(Object.values(parseFlags(0)).some(Boolean)).toBe(false);
+  });
+});
+
+describe('parseRecord', () => {
+  it('decodes exercise start and stop markers', () => {
+    const marker = new Uint8Array(28);
+    marker.set([3, 2], 8);
+    marker[27] = 2;
+    expect(parseRecord(marker)).toEqual({ type: 'marker', seq: 0, tMs: 0, exerciseId: 3, action: 'stop' });
+  });
+
+  it('returns null for unknown record types and truncated buffers', () => {
+    const unknown = new Uint8Array(28);
+    unknown[27] = 9;
+    expect(parseRecord(unknown)).toBeNull();
+    expect(parseRecord(new Uint8Array(27))).toBeNull();
+    expect(parseInfo(new Uint8Array(5))).toBeNull();
   });
 });
 
