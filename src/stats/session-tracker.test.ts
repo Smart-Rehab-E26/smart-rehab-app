@@ -40,6 +40,43 @@ describe('SessionTracker', () => {
     expect(tracker.current.reps).toBe(0);
   });
 
+  it('marks a rep as not clean when the knee caves in during it', () => {
+    const tracker = new SessionTracker(heelSlides);
+    const base = capture[0];
+    tracker.push([
+      { ...base, tMs: 0, potAngle: 85 },
+      { ...base, tMs: 500, potAngle: 50, flags: { ...base.flags, pressure2Alert: true } },
+      { ...base, tMs: 1000, potAngle: 10 },
+    ]);
+    expect(tracker.current).toMatchObject({ reps: 1, cleanReps: 0, valgusEvents: 1 });
+  });
+
+  it('counts quad sets on quadriceps EMG activation', () => {
+    const tracker = new SessionTracker(findExercise('quad-sets')!);
+    const base = capture[0];
+    tracker.push([
+      { ...base, tMs: 0, emgQuad: 1500 },
+      { ...base, tMs: 1000, emgQuad: 400 },
+      { ...base, tMs: 2000, emgQuad: 1000 },
+    ]);
+    expect(tracker.current).toMatchObject({ reps: 1, emgQuadPeak: 1500 });
+  });
+
+  it('counts leg raises from thigh tilt relative to the starting position', () => {
+    const tracker = new SessionTracker(findExercise('straight-leg-raise')!);
+    const base = capture[0];
+    tracker.push([
+      { ...base, tMs: 0, thighTilt: 88 },
+      { ...base, tMs: 1000, thighTilt: 70 },
+      { ...base, tMs: 2000, thighTilt: 86 },
+    ]);
+    expect(tracker.current.reps).toBe(1);
+  });
+
+  it('reports 0% form before any rep is done', () => {
+    expect(formPercent({ reps: 0, cleanReps: 0 })).toBe(0);
+  });
+
   it('counts valgus events once per episode', () => {
     const tracker = new SessionTracker(heelSlides);
     const base = capture[0];

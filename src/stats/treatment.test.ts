@@ -38,4 +38,13 @@ describe('profile dates', () => {
     expect(validateProfile(profile)).toBeNull();
     expect(validateProfile({ ...profile, treatmentEnd: '2026-12-01' })).toBe('Treatment must end after it starts.');
   });
+
+  it('rejects a missing condition and target bends outside 30°–150°', () => {
+    const profile = defaultProfile('u1', new Date(2026, 11, 16));
+    expect(validateProfile({ ...profile, condition: '  ' })).toBe('Enter what you are recovering from.');
+    expect(validateProfile({ ...profile, targetFlexion: 30 })).toBeNull();
+    expect(validateProfile({ ...profile, targetFlexion: 150 })).toBeNull();
+    expect(validateProfile({ ...profile, targetFlexion: 29 })).toBe('Target bend must be between 30° and 150°.');
+    expect(validateProfile({ ...profile, targetFlexion: 151 })).toBe('Target bend must be between 30° and 150°.');
+  });
 });

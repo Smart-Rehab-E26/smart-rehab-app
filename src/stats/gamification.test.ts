@@ -23,6 +23,12 @@ describe('evaluateAttempt', () => {
     expect(result.reasons).toEqual(['6 of 30 reps', 'Reached 72° of 90°', 'Knee caved in 3 times']);
   });
 
+  it('accepts a bend within 5° of the target and rejects one just outside', () => {
+    const done = { reps: 30, cleanReps: 30, valgusEvents: 0 };
+    expect(evaluateAttempt({ ...done, maxFlexion: 85 }, heelSlides).success).toBe(true);
+    expect(evaluateAttempt({ ...done, maxFlexion: 84.4 }, heelSlides).reasons).toEqual(['Reached 84° of 90°']);
+  });
+
   it('fails straight-leg exercises when the knee bends', () => {
     const result = evaluateAttempt({ reps: 36, cleanReps: 36, maxFlexion: 40, valgusEvents: 0 }, quadSets);
     expect(result.reasons).toEqual(['Knee bent to 40°, keep it straight']);
