@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useBrace } from '@/ble/brace-context';
 import { BraceCard } from '@/components/brace-status';
 import { Button } from '@/components/button';
 import { ProgressBar } from '@/components/charts';
@@ -145,6 +146,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function DeleteDataButton() {
   const db = useSQLiteContext();
+  const brace = useBrace();
   const userId = useUser().id;
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
@@ -154,6 +156,8 @@ function DeleteDataButton() {
       setConfirming(true);
       return;
     }
+    // Drain queued SD writes before deleting them, including on a reconnect.
+    if (brace.brace?.kind === 'ble') await brace.disconnect();
     await deleteUserData(db, userId);
     setConfirming(false);
     setDone(true);

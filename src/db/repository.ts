@@ -214,6 +214,7 @@ export async function deleteSession(db: SQLiteDatabase, id: string) {
 /** GDPR: removes everything stored on this phone for the user. */
 export async function deleteUserData(db: SQLiteDatabase, userId: string) {
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM sd_records WHERE user_id = ?', userId);
     await db.runAsync('DELETE FROM sessions WHERE user_id = ?', userId);
     await db.runAsync('DELETE FROM patient_profile WHERE user_id = ?', userId);
   });

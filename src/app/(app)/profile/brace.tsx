@@ -30,6 +30,9 @@ export default function BraceScreen() {
               </ThemedText>
             )}
             {connected && <LivePreview />}
+            {brace.syncError && (
+              <ThemedText accessibilityRole="alert" style={styles.error}>{brace.syncError}</ThemedText>
+            )}
             <View style={styles.buttons}>
               {connected || brace.status === 'reconnecting' || brace.status === 'connecting' ? (
                 <Button title="Disconnect" variant="secondary" style={styles.flex} onPress={() => void brace.disconnect()} />

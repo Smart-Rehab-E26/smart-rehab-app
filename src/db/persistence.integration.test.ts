@@ -43,12 +43,21 @@ describe('database schema', () => {
     const tables = await db.getAllAsync<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     );
-    expect(tables.map((t) => t.name)).toEqual(['patient_profile', 'sample_chunks', 'sessions', 'settings']);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
+    expect(tables.map((t) => t.name)).toEqual(['patient_profile', 'sample_chunks', 'sd_records', 'sessions', 'settings']);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
   });
 
   it('can run again on an up-to-date database without failing', async () => {
     await expect(migrateDatabase(db)).resolves.toBeUndefined();
+  });
+
+  it('upgrades a version 1 database without changing the existing patient profile', async () => {
+    await db.execAsync('DROP TABLE sd_records; PRAGMA user_version = 1;');
+    const profile = defaultProfile('existing', new Date(2026, 11, 16));
+    await saveProfile(db, profile);
+    await migrateDatabase(db);
+    expect(await getProfile(db, 'existing')).toEqual(profile);
+    expect(await db.getAllAsync('SELECT * FROM sd_records')).toEqual([]);
   });
 });
 

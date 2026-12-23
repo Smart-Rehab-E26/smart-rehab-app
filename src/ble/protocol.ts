@@ -92,7 +92,7 @@ export function parseRecord(bytes: Uint8Array, offset = 0): BraceRecord | null {
     const realTimeMs = v.getUint32(8, true) + v.getUint32(12, true) * 2 ** 32;
     return { type: 'anchor', seq, tMs, realTimeMs };
   }
-  if (type === 2) {
+  if (type === 2 && (v.getUint8(9) === 1 || v.getUint8(9) === 2)) {
     return {
       type: 'marker',
       seq,
@@ -102,6 +102,21 @@ export function parseRecord(bytes: Uint8Array, offset = 0): BraceRecord | null {
     };
   }
   return null;
+}
+
+/** SD card chunk: [0x02][index u16 LE][count u8][count × 28-byte records]. */
+export function parseSyncChunk(bytes: Uint8Array) {
+  if (bytes.length < 4 || bytes[0] !== 0x02) return null;
+  const count = bytes[3];
+  if (count < 1 || count > 18 || bytes.length !== 4 + count * RECORD_SIZE) return null;
+
+  const records: BraceRecord[] = [];
+  for (let i = 0; i < count; i++) {
+    const record = parseRecord(bytes, 4 + i * RECORD_SIZE);
+    if (!record || (i > 0 && record.seq !== records[i - 1].seq + 1)) return null;
+    records.push(record);
+  }
+  return { index: bytes[1] | (bytes[2] << 8), records };
 }
 
 /**

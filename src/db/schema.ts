@@ -56,6 +56,28 @@ const migrations: string[] = [
     value TEXT NOT NULL
   );
   `,
+  `
+  -- Unverified SD data stays outside session history. Packet boundaries can
+  -- change on reconnect, so deduplicate by record sequence, not chunk number.
+  CREATE TABLE sd_records (
+    user_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    data BLOB NOT NULL CHECK(length(data) = 28),
+    PRIMARY KEY (user_id, device_id, seq)
+  ) WITHOUT ROWID;
+
+  -- A replacement card may reuse a sequence. Until the firmware supplies a
+  -- log ID, reject the entire insert instead of silently mixing recordings.
+  CREATE TRIGGER sd_record_conflict BEFORE INSERT ON sd_records
+  WHEN EXISTS (
+    SELECT 1 FROM sd_records WHERE user_id = NEW.user_id AND device_id = NEW.device_id
+      AND seq = NEW.seq AND data <> NEW.data
+  )
+  BEGIN
+    SELECT RAISE(ABORT, 'Conflicting SD record sequence');
+  END;
+  `,
 ];
 
 export async function migrateDatabase(db: SQLiteDatabase) {

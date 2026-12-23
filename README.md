@@ -154,6 +154,14 @@ Connect the brace from **Profile → Smart brace → Connect brace**. The app sc
 
 No brace at hand? On the same screen choose **Simulated** (75 Hz data for the selected exercise) or **Replay** (the packets recorded from the real brace in `src/sensors/knee-brace-capture.ts`).
 
+### Stored measurements (receive only)
+
+If the brace exposes Sync, the app listens for stored records separately from Live. The expected format is `[0x02][chunk index, u16 LE][count, u8][1–18 records of 28 bytes]`. A single SQLite insert saves each chunk to `sd_records`. The app queues up to 64 chunks and drains pending writes on disconnect. Identical records are ignored on retransmission. Conflicting bytes for a sequence stop reception for that connection.
+
+These are unverified records scoped to the signed-in user and device. They stay out of exercise history and scoring. The app cannot request or confirm a transfer yet. The Control commands, acknowledgements, checksum parameters, end-of-transfer messages and log identity still need firmware confirmation. A physical brace transfer has not been verified.
+
+Run `npm test -- --runInBand sync-receiver` to exercise simulated notifications and SQLite storage. The Live replay in the app does not simulate SD transfers.
+
 ## Gamification
 
 - Each exercise earns 10 points on its first successful completion per local day. Extra reps and repeat sessions earn no extra points. Pain entries do not affect scoring.

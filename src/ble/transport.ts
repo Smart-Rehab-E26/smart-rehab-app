@@ -2,7 +2,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleManager, ConnectionPriority, State, type Subscription } from 'react-native-ble-plx';
 
-import { BRACE_SERVICE_UUID, BraceCharacteristic, PREFERRED_MTU } from './constants';
+import { BRACE_SERVICE_UUID, BraceCharacteristic, PREFERRED_MTU, RECORD_SIZE, SUPPORTED_FORMAT_VERSION } from './constants';
 import { base64ToBytes } from './encoding';
 import { parseInfo, parseLiveMessage } from './protocol';
 import {
@@ -35,8 +35,9 @@ const subscriptions = new Map<string, Subscription[]>();
 const manualDisconnects = new Set<string>();
 
 function dropSubscriptions(deviceId: string) {
-  subscriptions.get(deviceId)?.forEach((s) => s.remove());
+  const active = subscriptions.get(deviceId);
   subscriptions.delete(deviceId);
+  active?.forEach((s) => s.remove());
 }
 
 async function requestPermissions() {
@@ -88,7 +89,7 @@ function scan(onDevice: (device: FoundDevice) => void, onError: (message: string
   return stop;
 }
 
-async function connect(deviceId: string, { onRecords, onDisconnected }: ConnectHandlers) {
+async function connect(deviceId: string, { onRecords, onDisconnected, onSync, onSyncError }: ConnectHandlers) {
   const ble = getManager();
   if (!ble) throw new Error('Bluetooth is not available in this build.');
   manualDisconnects.delete(deviceId);
@@ -120,6 +121,7 @@ async function connect(deviceId: string, { onRecords, onDisconnected }: ConnectH
     }
 
     const subs: Subscription[] = [];
+    subscriptions.set(deviceId, subs);
     subs.push(
       ble.monitorCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.live, (error, c) => {
         if (error || !c?.value) return;
@@ -130,14 +132,34 @@ async function connect(deviceId: string, { onRecords, onDisconnected }: ConnectH
         }
       }),
     );
+    // Older braces can still provide live measurements without Sync.
+    if (onSync && has(BraceCharacteristic.sync)) {
+      if (info && (info.recordSize !== RECORD_SIZE || info.formatVersion !== SUPPORTED_FORMAT_VERSION)) {
+        onSyncError?.('Unsupported SD card record format.');
+      } else {
+        try {
+          subs.push(
+            ble.monitorCharacteristicForDevice(deviceId, BRACE_SERVICE_UUID, BraceCharacteristic.sync, (error, c) => {
+              if (subscriptions.get(deviceId) !== subs) return;
+              if (error || !c?.value) {
+                onSyncError?.('Could not receive stored measurements.');
+                return;
+              }
+              onSync(base64ToBytes(c.value));
+            }),
+          );
+        } catch {
+          onSyncError?.('Could not listen for stored measurements.');
+        }
+      }
+    }
     subs.push(
       ble.onDeviceDisconnected(deviceId, () => {
+        if (subscriptions.get(deviceId) !== subs) return;
         dropSubscriptions(deviceId);
         if (!manualDisconnects.delete(deviceId)) onDisconnected();
       }),
     );
-    subscriptions.set(deviceId, subs);
-
     return { name: device.localName ?? device.name ?? 'Smart brace', info };
   } catch (error) {
     // Close the half-open link, otherwise Android refuses every reconnect with "already connected".

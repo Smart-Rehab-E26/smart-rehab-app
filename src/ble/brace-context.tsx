@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import type { Exercise } from '@/data/exercises';
 import { getSetting, setSetting } from '@/db/repository';
+import { SyncReceiver } from '@/db/sync-receiver';
+import { useUser } from '@/hooks/use-user';
 import { MockSensorSource } from '@/sensors/mock-sensor-source';
 import { ReplaySensorSource } from '@/sensors/replay-sensor-source';
 import type { SensorSource } from '@/sensors/types';
@@ -22,6 +24,7 @@ type BraceContextValue = {
   brace: SavedBrace | null;
   info: BraceInfo | null;
   error: string | null;
+  syncError: string | null;
   scanning: boolean;
   found: FoundDevice[];
   scan(): Promise<void>;
@@ -46,6 +49,9 @@ const BraceContext = createContext<BraceContextValue | null>(null);
 
 export function BraceProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
+  const { id: userId } = useUser();
+  const receiver = useRef<SyncReceiver | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [status, setStatus] = useState<BraceStatus>('disconnected');
   const [brace, setBrace] = useState<SavedBrace | null>(null);
   const [info, setInfo] = useState<BraceInfo | null>(null);
@@ -91,6 +97,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
       wanted.current = target;
       setBrace(target);
       setError(null);
+      setSyncError(null);
 
       if (target.kind !== 'ble') {
         stopSimulator();
@@ -113,12 +120,25 @@ export function BraceProvider({ children }: { children: ReactNode }) {
       const attemptConnect = async (attempt: number): Promise<void> => {
         if (!isCurrent()) return;
         setStatus(attempt === 0 ? 'connecting' : 'reconnecting');
+        const reportError = (message: string) => {
+          if (isCurrent() && receiver.current === sync) setSyncError(message);
+        };
+        const sync = new SyncReceiver(db, userId, target.id, reportError);
+        receiver.current = sync;
         try {
           const result = await transport.connect(target.id, {
             onRecords: (records) => {
               if (isCurrent()) emit(records.filter((r): r is DataRecord => r.type === 'data'));
             },
-            onDisconnected: () => retry(0),
+            onSync: (bytes) => {
+              if (isCurrent()) sync.receive(bytes);
+            },
+            onSyncError: reportError,
+            onDisconnected: () => {
+              void sync.close().then(() => {
+                if (receiver.current === sync) retry(0);
+              });
+            },
           });
           if (!isCurrent()) {
             // A newer attempt for the same brace owns the link now; only close links nobody wants.
@@ -133,6 +153,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
               : null,
           );
         } catch (e) {
+          void sync.close();
           if (!isCurrent()) return;
           setError(e instanceof Error ? e.message : 'Could not connect to the brace.');
           if (e instanceof NotABraceError) setStatus('disconnected');
@@ -142,7 +163,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
 
       await attemptConnect(0);
     },
-    [clearReconnect, emit, stopSimulator],
+    [clearReconnect, db, emit, stopSimulator, userId],
   );
 
   // Reconnect to the brace used last time.
@@ -166,12 +187,13 @@ export function BraceProvider({ children }: { children: ReactNode }) {
   useEffect(
     () => () => {
       generation.current++;
+      void receiver.current?.close();
       clearReconnect();
       stopSimulator();
       stopScanRef.current?.();
       if (wanted.current?.kind === 'ble') void transport.disconnect(wanted.current.id);
     },
-    [clearReconnect, stopSimulator],
+    [clearReconnect, stopSimulator, userId],
   );
 
   const stopScan = useCallback(() => {
@@ -218,6 +240,10 @@ export function BraceProvider({ children }: { children: ReactNode }) {
     const current = wanted.current;
     wanted.current = null;
     stopSimulator();
+    const pending = receiver.current?.close();
+    receiver.current = null;
+    await pending;
+    setSyncError(null);
     if (current?.kind === 'ble') await transport.disconnect(current.id);
     setStatus('disconnected');
     setInfo(null);
@@ -268,6 +294,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
       brace,
       info,
       error,
+      syncError,
       scanning,
       found,
       scan,
@@ -278,7 +305,7 @@ export function BraceProvider({ children }: { children: ReactNode }) {
       forget,
       subscribe,
     }),
-    [status, brace, info, error, scanning, found, scan, stopScan, connect, startSimulator, disconnectCurrent, forget, subscribe],
+    [status, brace, info, error, syncError, scanning, found, scan, stopScan, connect, startSimulator, disconnectCurrent, forget, subscribe],
   );
 
   return <BraceContext.Provider value={value}>{children}</BraceContext.Provider>;

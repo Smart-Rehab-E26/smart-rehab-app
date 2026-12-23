@@ -14,6 +14,8 @@ export type BluetoothState = 'on' | 'off' | 'unauthorized' | 'unsupported';
 
 export type ConnectHandlers = {
   onRecords: (records: BraceRecord[]) => void;
+  onSync?: (bytes: Uint8Array) => void;
+  onSyncError?: (message: string) => void;
   /** Called when the link drops without the app asking for it. */
   onDisconnected: () => void;
 };
